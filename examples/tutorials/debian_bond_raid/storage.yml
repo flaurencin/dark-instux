@@ -1,0 +1,52 @@
+partitioning:
+  - devices: [sys-a, sys-b]
+    recipe:
+      keep_partitions: false
+      wipe: true
+      partitions:
+        - {min_size: 1 GiB, max_size: 1 GiB, weight: 100, p_type: normal, flags: [raid, esp], handle: p_esp}
+        - {min_size: 1 GiB, max_size: 1 GiB, weight: 100, p_type: normal, flags: [raid], handle: p_boot}
+        - {min_size: 40 GiB, max_size: 64 TiB, weight: 10000, p_type: normal, flags: [raid], handle: p_sys}
+  - devices: [data-a, data-b]
+    recipe:
+      keep_partitions: false
+      wipe: true
+      partitions:
+        - {min_size: 20 GiB, max_size: 64 TiB, weight: 10000, p_type: normal, flags: [raid], handle: p_data}
+volumes:
+  # The ESP must be RAID 1 with metadata 1.0: the md superblock sits at the END of the partition,
+  # so the firmware sees each member as a plain FAT32 file system.
+  - {handle: md_esp, type: raid, params: {partitions_handle: p_esp, level: 1, dev_indices: [0, 1], meta_data: "1.0", raid_dev_name: /dev/md10}}
+  - {handle: md_boot, type: raid, params: {partitions_handle: p_boot, level: 1, dev_indices: [0, 1], raid_dev_name: /dev/md11}}
+  - {handle: md_sys, type: raid, params: {partitions_handle: p_sys, level: 1, dev_indices: [0, 1], raid_dev_name: /dev/md12}}
+  - {handle: md_data, type: raid, params: {partitions_handle: p_data, level: 1, dev_indices: [0, 1], raid_dev_name: /dev/md20}}
+  - {handle: vg_sys, type: volume_group, params: {partitions_handles: [], volumes_handles: [md_sys]}}
+  - {handle: vg_data, type: volume_group, params: {partitions_handles: [], volumes_handles: [md_data]}}
+  - {handle: root, type: logical_volume, params: {volume_handle: vg_sys, vg_percent: 10}}
+  - {handle: usr, type: logical_volume, params: {volume_handle: vg_sys, vg_percent: 15}}
+  - {handle: opt, type: logical_volume, params: {volume_handle: vg_sys, vg_percent: 5}}
+  - {handle: home, type: logical_volume, params: {volume_handle: vg_sys, vg_percent: 5}}
+  - {handle: tmp, type: logical_volume, params: {volume_handle: vg_sys, vg_percent: 5}}
+  - {handle: var, type: logical_volume, params: {volume_handle: vg_sys, vg_percent: 20}}
+  - {handle: var_tmp, type: logical_volume, params: {volume_handle: vg_sys, vg_percent: 5}}
+  - {handle: swap, type: logical_volume, params: {volume_handle: vg_sys, vg_percent: 5}}
+  - {handle: vz, type: logical_volume, params: {volume_handle: vg_data, vg_percent: 75}}
+  - {handle: var_log, type: logical_volume, params: {volume_handle: vg_data, vg_percent: 12}}
+  - {handle: var_log_audit, type: logical_volume, params: {volume_handle: vg_data, vg_percent: 3}}
+file_systems:
+  # Mount options from ANSSI BP-028 v2.0, recommendation R28.
+  - {type: fat32, volume_handle: md_esp, mount: /boot/efi, mount_options: "umask=0077,nosuid,nodev,noexec"}
+  - {type: xfs, volume_handle: md_boot, mount: /boot, mount_options: "nosuid,nodev,noexec"}
+  - {type: xfs, volume_handle: root, mount: /}
+  - {type: xfs, volume_handle: usr, mount: /usr, mount_options: "nodev"}
+  - {type: xfs, volume_handle: opt, mount: /opt, mount_options: "nosuid,nodev"}
+  - {type: xfs, volume_handle: home, mount: /home, mount_options: "nosuid,nodev,noexec"}
+  - {type: xfs, volume_handle: tmp, mount: /tmp, mount_options: "nosuid,nodev,noexec"}
+  - {type: xfs, volume_handle: var, mount: /var, mount_options: "nosuid,nodev,noexec"}
+  - {type: xfs, volume_handle: var_tmp, mount: /var/tmp, mount_options: "nosuid,nodev,noexec"}
+  - {type: swap, volume_handle: swap}
+  # Proxmox "local" storage (ISO images, templates, backups, VM disks in qcow2). nodev would
+  # block LXC containers whose root file system lives on this directory: drop it if you use them.
+  - {type: xfs, volume_handle: vz, mount: /var/lib/vz, mount_options: "nosuid,nodev"} # nodev break LXC
+  - {type: xfs, volume_handle: var_log, mount: /var/log, mount_options: "nosuid,nodev,noexec"}
+  - {type: xfs, volume_handle: var_log_audit, mount: /var/log/audit, mount_options: "nosuid,nodev,noexec"}

@@ -1,0 +1,110 @@
+# dark-instux host configuration -- one file per machine.
+#
+# Edit this file, then check it from any Linux machine with:
+#     dark-instux validate /path/to/CONFIG/host.yml
+#
+# SAFETY: install.mode is "check" until you change it. In check mode the key
+# boots, resolves the disk aliases below, writes CONFIG/dark-instux/preflight.json
+# and powers off WITHOUT writing to any disk. Set it to "install" when the
+# preflight shows the right disks.
+#
+# BOOT MODE: the system is installed the way the machine boots the key, UEFI
+# or legacy BIOS; preflight.json shows it as "boot_mode". storage.yml needs an
+# ESP for UEFI and a bios_grub partition for BIOS (the stock profiles have both).
+#
+# Lab simulation of a Debian host that will become a Proxmox node (build with --distro debian).
+# The VM needs six NICs on top of the two lab NICs: replace every "REPLACE" MAC below with the MAC of
+# the matching NIC added to the VM in Proxmox.
+schema: 1
+install:
+  mode: install # check | install
+
+identity:
+  hostname: vm-test
+  domain: vm.domain.example.com
+
+locale:
+  lang: en_US.UTF-8
+  timezone: Europe/Paris
+  keyboard: fr
+
+time:
+  ntp: [0.debian.pool.ntp.org, 1.debian.pool.ntp.org]
+dns:
+  servers: [1.1.1.1]
+  search: []
+
+pki:
+  ca_certs: [] # PEM files in this partition, e.g. [certs/corp-root.pem]
+
+network:
+  interfaces:
+    - match: { mac: "" }
+      addresses: []
+      gateway: 
+
+  bonds:
+    - name: bond0
+      members:
+        - { mac: "" } # eth001
+        - { mac: "" } # eth002
+      mode: 802.3ad
+      miimon: 100
+      xmit_hash_policy: layer3+4
+      addresses: []
+
+    - name: bond1
+      members:
+        - { mac: "" } # eth102
+        - { mac: "" } # eth202
+      mode: 802.3ad
+      miimon: 100
+      xmit_hash_policy: layer3+4
+      vlans:
+        - id: 50
+          addresses: []
+
+    - name: bond2
+      members:
+        - { mac: "" } # eth101
+        - { mac: "" } # eth201
+      mode: 802.3ad
+      miimon: 100
+      xmit_hash_policy: layer3+4
+      vlans:
+        - id: 12
+          addresses: []
+
+admin:
+  name: username
+  # A crypt hash, never a clear-text password. Generate one with:
+  #     openssl passwd -6        or        mkpasswd -m sha-512
+  password_hash: ""
+  ssh_authorized_keys:
+    - 
+  sudo: true
+  sudo_nopasswd: false # required when the password is disabled
+
+packages:
+  extra: [] # must be in the key's repository (see dark-instux/available-packages.txt)
+
+repositories:
+  keep_defaults: true # keep the distribution's own repositories after install
+  post_install: []
+  # - name: internal
+  #   url: https://repo.example.com/debian
+  #   suites: [trixie]                      # apt only; default: the release codename
+  #   components: [main]                    # apt only
+  #   key: keys/internal.asc                # URL or file in this partition
+
+storage:
+  recipe: storage.yml
+  wipe_non_empty: true # true: allow overwriting disks that already hold data
+  disks:
+    # alias: matcher. Aliases are the names used in storage.yml.
+    # Use the disk serial or WWN printed on the drive label, NOT a UUID.
+    #     dark-instux set-disk --write host.yml os-disk     (then scan the barcode)
+    sys-a: { serial: "MONSERIALA" }
+    sys-b: { serial: "MONSERIALB" }
+    data-a: { serial: "MONSERIALC" }
+    data-b: { serial: "MONSERIALD" }

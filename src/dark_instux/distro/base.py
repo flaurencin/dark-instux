@@ -281,3 +281,4 @@ def shell_words(words: list[str]) -> str:
 
 def finalize_security(self, t: Target, ch: ChrootRunner) -> None:
     """Label the target for the mandatory access control of the distribution, if it has one."""
+    return None
